@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         洛谷屏蔽讨论与题解（保留犇犇）
 // @namespace    https://github.com/GX6zm/luogu-blocker
-// @version      3.5
+// @version      3.6
 // @description  屏蔽洛谷主页"最近讨论"、题目页"相关讨论"，阻止访问题解页面（保留犇犇；不再隐藏题目标签）
 // @author       GX6zm
 // @match        https://www.luogu.com.cn/*
@@ -72,14 +72,179 @@
         const path = window.location.pathname;
         if (/^\/problem\/solution\//.test(path) || /^\/problem\/[^/]+\/solution/.test(path)) {
             document.documentElement.innerHTML = `
-                <head><title>已屏蔽</title></head>
-                <body style="display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#f5f5f5;font-family:system-ui,sans-serif;">
-                    <div style="text-align:center;color:#666;">
-                        <h2>⛔ 题解页面已被屏蔽</h2>
-                        <p>请独立思考后再查看题解。</p>
-                    </div>
+                <head>
+                    <meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width,initial-scale=1">
+                    <title>题解已屏蔽</title>
+                    <style>
+                        :root {
+                            color-scheme: dark light;
+                            --ag-bg: #0c0c0e;
+                            --ag-glow: rgba(96, 165, 250, 0.08);
+                            --ag-card: rgba(20, 20, 23, 0.92);
+                            --ag-border: rgba(255, 255, 255, 0.08);
+                            --ag-highlight: rgba(255, 255, 255, 0.07);
+                            --ag-text: #f4f4f5;
+                            --ag-sub: #a1a1aa;
+                            --ag-muted: #71717a;
+                            --ag-chip-bg: rgba(255, 255, 255, 0.04);
+                            --ag-icon-bg: rgba(248, 113, 113, 0.12);
+                            --ag-icon-border: rgba(248, 113, 113, 0.24);
+                            --ag-icon-fg: #f87171;
+                            --ag-primary-bg: #f4f4f5;
+                            --ag-primary-fg: #09090b;
+                            --ag-primary-hover: #ffffff;
+                            --ag-ghost-bg: rgba(255, 255, 255, 0.05);
+                            --ag-ghost-hover: rgba(255, 255, 255, 0.10);
+                            --ag-shadow: 0 28px 72px -16px rgba(0, 0, 0, 0.72), 0 0 0 1px var(--ag-border), inset 0 1px 0 var(--ag-highlight);
+                        }
+                        @media (prefers-color-scheme: light) {
+                            :root {
+                                --ag-bg: #f6f6f7;
+                                --ag-glow: rgba(59, 130, 246, 0.07);
+                                --ag-card: rgba(255, 255, 255, 0.96);
+                                --ag-border: rgba(15, 23, 42, 0.08);
+                                --ag-highlight: rgba(255, 255, 255, 0.9);
+                                --ag-text: #18181b;
+                                --ag-sub: #52525b;
+                                --ag-muted: #71717a;
+                                --ag-chip-bg: rgba(15, 23, 42, 0.04);
+                                --ag-icon-bg: rgba(239, 68, 68, 0.09);
+                                --ag-icon-border: rgba(239, 68, 68, 0.2);
+                                --ag-icon-fg: #dc2626;
+                                --ag-primary-bg: #18181b;
+                                --ag-primary-fg: #fafafa;
+                                --ag-primary-hover: #27272a;
+                                --ag-ghost-bg: rgba(15, 23, 42, 0.045);
+                                --ag-ghost-hover: rgba(15, 23, 42, 0.085);
+                                --ag-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.14), 0 0 0 1px var(--ag-border), inset 0 1px 0 var(--ag-highlight);
+                            }
+                        }
+                        * { box-sizing: border-box; }
+                        body {
+                            margin: 0;
+                            min-height: 100vh;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            padding: 24px;
+                            background: radial-gradient(640px circle at 50% 0%, var(--ag-glow), transparent 68%), var(--ag-bg);
+                            color: var(--ag-text);
+                            font: 14px/1.6 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+                            -webkit-font-smoothing: antialiased;
+                        }
+                        .ag-card {
+                            width: min(420px, 100%);
+                            padding: 32px 28px 26px;
+                            border-radius: 18px;
+                            background: var(--ag-card);
+                            backdrop-filter: blur(20px) saturate(160%);
+                            box-shadow: var(--ag-shadow);
+                            text-align: center;
+                        }
+                        .ag-icon {
+                            width: 48px;
+                            height: 48px;
+                            margin: 0 auto 18px;
+                            border-radius: 14px;
+                            display: grid;
+                            place-items: center;
+                            background: var(--ag-icon-bg);
+                            border: 1px solid var(--ag-icon-border);
+                            color: var(--ag-icon-fg);
+                        }
+                        h1 {
+                            margin: 0 0 8px;
+                            font-size: 19px;
+                            font-weight: 600;
+                            letter-spacing: -0.02em;
+                        }
+                        p {
+                            margin: 0 0 16px;
+                            color: var(--ag-sub);
+                            font-size: 13.5px;
+                            line-height: 1.65;
+                        }
+                        .ag-path {
+                            display: inline-block;
+                            max-width: 100%;
+                            margin-bottom: 22px;
+                            padding: 5px 10px;
+                            border-radius: 8px;
+                            border: 1px solid var(--ag-border);
+                            background: var(--ag-chip-bg);
+                            color: var(--ag-muted);
+                            font: 12px/1.4 "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                            white-space: nowrap;
+                        }
+                        .ag-actions {
+                            display: flex;
+                            gap: 8px;
+                            justify-content: center;
+                        }
+                        .ag-btn {
+                            display: inline-flex;
+                            align-items: center;
+                            justify-content: center;
+                            min-height: 36px;
+                            padding: 0 16px;
+                            border-radius: 10px;
+                            font: 500 13px/1 inherit;
+                            text-decoration: none;
+                            cursor: pointer;
+                            border: 1px solid transparent;
+                            transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms ease, border-color 150ms ease;
+                        }
+                        .ag-btn:active { transform: scale(0.98); }
+                        .ag-btn-primary {
+                            background: var(--ag-primary-bg);
+                            color: var(--ag-primary-fg);
+                        }
+                        .ag-btn-primary:hover { background: var(--ag-primary-hover); }
+                        .ag-btn-ghost {
+                            background: var(--ag-ghost-bg);
+                            color: var(--ag-text);
+                            border-color: var(--ag-border);
+                        }
+                        .ag-btn-ghost:hover { background: var(--ag-ghost-hover); }
+                        .ag-foot {
+                            margin-top: 20px;
+                            color: var(--ag-muted);
+                            font-size: 11px;
+                            letter-spacing: 0.02em;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <main class="ag-card">
+                        <div class="ag-icon" aria-hidden="true">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                                <path d="m9 9 6 6M15 9l-6 6"/>
+                            </svg>
+                        </div>
+                        <h1>题解页面已屏蔽</h1>
+                        <p>保持专注，请先独立思考并尝试推演后再查看题解。</p>
+                        <div class="ag-path" id="ag-blocked-path"></div>
+                        <div class="ag-actions">
+                            <button type="button" class="ag-btn ag-btn-primary" id="ag-back">返回上一页</button>
+                            <a class="ag-btn ag-btn-ghost" href="/">返回主页</a>
+                        </div>
+                        <div class="ag-foot">luogu-blocker · 专注模式</div>
+                    </main>
                 </body>
             `;
+            const pathEl = document.getElementById('ag-blocked-path');
+            if (pathEl) pathEl.textContent = path;
+            const backBtn = document.getElementById('ag-back');
+            if (backBtn) {
+                backBtn.addEventListener('click', () => {
+                    if (window.history.length > 1) window.history.back();
+                    else window.location.href = '/';
+                });
+            }
             throw new Error('Solution page blocked');
         }
     }
