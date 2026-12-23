@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         洛谷屏蔽讨论与题解（保留犇犇）
 // @namespace    https://github.com/GX6zm/luogu-blocker
-// @version      3.6
+// @version      3.7
 // @description  屏蔽洛谷主页"最近讨论"、题目页"相关讨论"，阻止访问题解页面（保留犇犇；不再隐藏题目标签）
 // @author       GX6zm
 // @match        https://www.luogu.com.cn/*
@@ -16,11 +16,30 @@
 (function() {
     'use strict';
 
+    function getPathname(href) {
+        if (!href) return '';
+        try {
+            return new URL(href, window.location.origin).pathname;
+        } catch (_) {
+            return '';
+        }
+    }
+
+    function isSolutionPath(pathname) {
+        return /^\/problem\/solution(\/|$)/.test(pathname) ||
+            /^\/problem\/[^/]+\/solution(\/|$)/.test(pathname);
+    }
+
+    function isDiscussPath(href) {
+        const p = getPathname(href);
+        return /^\/discuss(\/|$)/.test(p);
+    }
+
     // 讨论链接白名单：这些链接不隐藏、不拦截
     // /discuss/142324 与 /discuss/show/142324 是钩子等级说明帖
     function isWhitelistedDiscuss(href) {
         if (!href) return false;
-        return /\/discuss\/(show\/)?142324(\b|$|\/|\?)/.test(href);
+        return /^\/discuss\/(show\/)?142324(\/|$)/.test(getPathname(href));
     }
 
     // 犇犇（信息流）判断：
@@ -68,9 +87,10 @@
     }
 
     // ========== 1. 屏蔽题解页面 ==========
-    function blockSolutionPage() {
+    function blockSolutionPage(throwOnBlock) {
         const path = window.location.pathname;
-        if (/^\/problem\/solution\//.test(path) || /^\/problem\/[^/]+\/solution/.test(path)) {
+        if (isSolutionPath(path)) {
+            try { window.stop(); } catch (_) {}
             document.documentElement.innerHTML = `
                 <head>
                     <meta charset="utf-8">
@@ -245,16 +265,43 @@
                     else window.location.href = '/';
                 });
             }
-            throw new Error('Solution page blocked');
+            pageBlocked = true;
+            if (throwOnBlock) throw new Error('Solution page blocked');
+            return true;
         }
+        return false;
     }
-    blockSolutionPage();
+    let pageBlocked = false;
+    blockSolutionPage(true);
 
     // ========== 2. 隐藏主页"最近讨论" ==========
-    function hideRecentDiscussBlock() {
-        if (window.location.pathname !== '/') return;
+    function createVisibleTextWalker(root) {
+        return document.createTreeWalker(
+            root,
+            NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+            {
+                acceptNode: function(node) {
+                    if (node.nodeType === 1) {
+                        const tag = node.tagName;
+                        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG') {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        if (node.style && node.style.display === 'none') return NodeFilter.FILTER_REJECT;
+                        if (node.dataset && (node.dataset.lgBlocked === '1' || node.dataset.lgRdHidden === '1')) {
+                            return NodeFilter.FILTER_REJECT;
+                        }
+                        return NodeFilter.FILTER_SKIP;
+                    }
+                    return NodeFilter.FILTER_ACCEPT;
+                }
+            }
+        );
+    }
 
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    function hideRecentDiscussBlock() {
+        if (window.location.pathname !== '/' || !document.body) return;
+
+        const walker = createVisibleTextWalker(document.body);
         const titles = [];
         let node;
         while ((node = walker.nextNode())) {
@@ -262,7 +309,7 @@
         }
 
         for (const title of titles) {
-            if (!title || title.dataset.lgBlocked) continue;
+            if (!title || title.dataset.lgBlocked === '1' || (title.closest && title.closest('[data-lg-blocked="1"]'))) continue;
             let cur = title.parentElement;
             let target = null;
 
@@ -273,6 +320,7 @@
                 cur = cur.parentElement;
             }
 
+            title.dataset.lgBlocked = '1';
             if (target) {
                 target.style.display = 'none';
                 target.dataset.lgBlocked = '1';
@@ -282,6 +330,7 @@
                 while (sib) {
                     if (sib.querySelector && sib.querySelector('a[href*="/benben"]')) break;
                     sib.style.display = 'none';
+                    sib.dataset.lgBlocked = '1';
                     sib = sib.nextElementSibling;
                 }
             }
@@ -290,7 +339,8 @@
 
     // ========== 3. 隐藏题目页"相关讨论" ==========
     function hideOneCard(startEl) {
-        if (!startEl || startEl.dataset.lgRdHidden) return;
+        if (!startEl || startEl.dataset.lgRdHidden === '1' || (startEl.closest && startEl.closest('[data-lg-rd-hidden="1"]'))) return;
+        startEl.dataset.lgRdHidden = '1';
 
         let cur = startEl;
         while (cur && cur !== document.body) {
@@ -331,9 +381,9 @@
     }
 
     function hideRelatedDiscuss() {
-        if (!/^\/problem\/[^/]+\/?$/.test(window.location.pathname)) return;
+        if (!/^\/problem\/[^/]+\/?$/.test(window.location.pathname) || !document.body) return;
 
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const walker = createVisibleTextWalker(document.body);
         const starts = [];
         let n;
         while ((n = walker.nextNode())) {
@@ -351,28 +401,65 @@
     // 这里改为只用 JS 判断，犇犇里的链接保持可见可点击。
     function hideDiscussLinks() {
         document.querySelectorAll('a[href*="/discuss"]').forEach(function(el) {
+            if (!isDiscussPath(el.getAttribute('href') || el.href)) return;
             // 犇犇不动
             if (el.href && el.href.includes('/benben')) return;
             if (shouldKeepDiscussLink(el)) {
                 if (el.style.display === 'none') el.style.removeProperty('display');
                 return;
             }
-            el.style.display = 'none';
+            if (el.style.display !== 'none') el.style.display = 'none';
         });
     }
 
-    // ========== 5. 统一调度 ==========
+    // ========== 5. 统一调度与 SPA 路由拦截 ==========
+    let runTimer = 0;
+
     function runAll() {
+        runTimer = 0;
+        if (blockSolutionPage(false)) return;
+        if (!document.body) return;
         hideDiscussLinks();
         hideRecentDiscussBlock();
         hideRelatedDiscuss();
     }
 
-    function startObserver() {
-        runAll();
-        new MutationObserver(runAll).observe(document.body, { childList: true, subtree: true });
+    function scheduleRunAll() {
+        if (runTimer) return;
+        runTimer = window.setTimeout(runAll, 80);
     }
 
+    function onRouteChange() {
+        if (pageBlocked && !isSolutionPath(window.location.pathname)) {
+            window.location.reload();
+            return;
+        }
+        if (blockSolutionPage(false)) return;
+        scheduleRunAll();
+    }
+
+    function installRouteHooks() {
+        const wrap = function(method) {
+            const orig = history[method];
+            if (typeof orig !== 'function') return;
+            history[method] = function() {
+                const res = orig.apply(this, arguments);
+                onRouteChange();
+                return res;
+            };
+        };
+        wrap('pushState');
+        wrap('replaceState');
+        window.addEventListener('popstate', onRouteChange);
+    }
+
+    function startObserver() {
+        runAll();
+        if (!document.body) return;
+        new MutationObserver(scheduleRunAll).observe(document.body, { childList: true, subtree: true });
+    }
+
+    installRouteHooks();
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', startObserver);
     } else {
@@ -386,11 +473,10 @@
         if (link.href.includes('/benben')) return;
         // 犇犇里的讨论链接、白名单说明帖放行
         if (shouldKeepDiscussLink(link)) return;
-        if (link.href.includes('/discuss')) {
+        if (isDiscussPath(link.href)) {
             e.preventDefault(); e.stopPropagation(); return false;
         }
-        if (/\/problem\/solution\//.test(link.href) ||
-            /\/problem\/[^/]+\/solution/.test(link.href)) {
+        if (isSolutionPath(getPathname(link.href))) {
             e.preventDefault(); e.stopPropagation(); return false;
         }
     }, true);
